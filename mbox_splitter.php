@@ -31,9 +31,14 @@ if ($handle) {
 
     $current_mail_file_path = $mbox_output_folder . '/' . SPLITTED_FILES_PREFIX . $file_counter . ".mbox";
 
-    while (!feof($handle)) {
+    while (true) {
         $buffer = fgets($handle);
-        if(substr($buffer, 0, 5) == "From ") {
+        if ($buffer === false && !feof($handle)) {
+            die("Could not read mailbox\n");
+        }
+
+        // A separator or EOF completes the buffered message.
+        if ($buffer === false || substr($buffer, 0, 5) == "From ") {
 
             // Handle end of previous mail
             if(!empty($current_mail)) {
@@ -61,7 +66,7 @@ if ($handle) {
                         echo "\t- Start new mail file\n";
                         $file_counter++;
                         $current_mail_file_path = sprintf("$mbox_output_folder/%s$file_counter.mbox", SPLITTED_FILES_PREFIX);
-                        file_put_contents($current_mail_file_path, $buffer, FILE_APPEND);
+                        file_put_contents($current_mail_file_path, $current_mail, FILE_APPEND);
                     }
                 }
                 // put in current file
@@ -71,6 +76,10 @@ if ($handle) {
                     echo "\t- File size : $file_size bytes\n";
                 }
                 $current_mail = "";
+            }
+
+            if ($buffer === false) {
+                break;
             }
 
             echo "Mail #$mail_counter\n";
