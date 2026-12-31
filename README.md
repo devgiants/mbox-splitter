@@ -1,9 +1,23 @@
 # MBOX Splitter
 
+[![Latest release](https://img.shields.io/github/v/release/devgiants/mbox-splitter?sort=date)](https://github.com/devgiants/mbox-splitter/releases/latest)
+[![Rust 1.101.0](https://img.shields.io/badge/rust-1.101.0-blue)](./rust-toolchain.toml)
+[![CI](https://github.com/devgiants/mbox-splitter/actions/workflows/ci.yml/badge.svg)](https://github.com/devgiants/mbox-splitter/actions/workflows/ci.yml)
+[![License GPL v2](https://img.shields.io/badge/license-GPL%20v2-green)](./LICENSE)
+
 Split a local MBOX archive into consecutive, byte-preserving files.
 
+## Getting started
+
+For Rust releases, download the Linux x86_64 (`.tar.gz`) or Windows x86_64
+(`.zip`) archive from [GitHub Releases](https://github.com/devgiants/mbox-splitter/releases).
+Check the archive against the published `SHA256SUMS` before extracting it.
+
+To build from source, install [rustup](https://rustup.rs/) and run the
+following commands from the repository root. Rustup uses the pinned toolchain.
+
 ```sh
-cargo build --release
+cargo build --locked --release
 target/release/mbox-splitter mailbox.mbox ./output --max-size 20000000 --prefix archive_
 ```
 
@@ -39,6 +53,14 @@ in the sequence of file indices. Use a fresh directory to retry.
 Choose a trusted, private destination with no concurrent changes and support
 for hard links. Linux requires /proc/self/fd. An interruption may leave a
 hidden .partial file. Check free space for a full copy of the input.
+
+## Testing and releases
+
+[GitHub Actions](./.github/workflows/ci.yml) checks formatting and Clippy on
+Linux, then runs the test suite on Linux and Windows for pushes and pull
+requests. Once both test jobs pass, a tag push builds both release archives
+in parallel, generates SHA-256 checksums and publishes a GitHub release.
+A manual workflow run builds the same artifacts without publishing them.
 
 Run the Rust acceptance scenarios with `cargo test --locked`. Select one
 criterion with `cargo test --test acceptance ac_003`. Unix-specific tests
