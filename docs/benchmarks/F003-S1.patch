@@ -1,0 +1,58 @@
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -87,8 +87,9 @@
+     let mut group = 0;
+     let mut start = 0;
+     let mut end = 0;
++    let mut position = 0;
+     let empty = reader.fill_buf()?.is_empty();
+-    if !empty && !separator(&mut reader)? {
++    if !empty && !separator(&mut reader, &mut position)? {
+         return Err("invalid MBOX separator at byte 0".into());
+     }
+     fs::create_dir_all(&opts.destination)?;
+@@ -105,8 +106,8 @@
+     };
+     if !empty {
+         loop {
+-            let more = next_message(&mut reader)?;
+-            end = reader.stream_position()? - if more { 5 } else { 0 };
++            let more = next_message(&mut reader, &mut position)?;
++            end = position - if more { 5 } else { 0 };
+             messages += 1u64;
+             if group < start && end - group > opts.limit {
+                 publish(&opts, &mut reader, files, group, start)?;
+@@ -140,23 +141,28 @@
+ }
+
+ // Consume the separator or leave the first mismatching byte for skip_until.
+-fn separator(reader: &mut impl BufRead) -> io::Result<bool> {
++fn separator(reader: &mut impl BufRead, position: &mut u64) -> io::Result<bool> {
+     for b in b"From " {
+         if reader.fill_buf()?.first() != Some(b) {
+             return Ok(false);
+         }
+         reader.consume(1);
++        *position += 1;
+     }
+     Ok(true)
+ }
+
+-fn next_message(reader: &mut impl BufRead) -> io::Result<bool> {
+-    while reader.skip_until(b'\n')? != 0 {
+-        if separator(reader)? {
++fn next_message(reader: &mut impl BufRead, position: &mut u64) -> io::Result<bool> {
++    loop {
++        let skipped = reader.skip_until(b'\n')?;
++        if skipped == 0 {
++            return Ok(false);
++        }
++        *position += skipped as u64;
++        if separator(reader, position)? {
+             return Ok(true);
+         }
+     }
+-    Ok(false)
+ }
+
+ fn publish(
