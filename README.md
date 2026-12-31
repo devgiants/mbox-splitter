@@ -9,17 +9,64 @@ Split a local MBOX archive into consecutive, byte-preserving files.
 
 ## Getting started
 
-For Rust releases, download the Linux x86_64 (`.tar.gz`) or Windows x86_64
-(`.zip`) archive from [GitHub Releases](https://github.com/devgiants/mbox-splitter/releases).
-Check the archive against the published `SHA256SUMS` before extracting it.
+Download the latest release for your platform.
 
-To build from source, install [rustup](https://rustup.rs/) and run the
-following commands from the repository root. Rustup uses the pinned toolchain.
+- [Windows x86_64 (.zip)](https://github.com/devgiants/mbox-splitter/releases/latest/download/mbox-splitter-windows-x86_64.zip)
+- [Linux x86_64 (.tar.gz)](https://github.com/devgiants/mbox-splitter/releases/latest/download/mbox-splitter-linux-x86_64.tar.gz)
+
+Verify the archive against [SHA256SUMS](https://github.com/devgiants/mbox-splitter/releases/latest/download/SHA256SUMS) before extracting it.
+
+## Usage
+
+Run the extracted executable from its directory. Pass the source MBOX file
+first, then a fresh output directory. The CLI creates the directory if needed.
+
+### Linux
 
 ```sh
-cargo build --locked --release
-target/release/mbox-splitter mailbox.mbox ./output --max-size 20000000 --prefix archive_
+# Split sequentially with the default 40 MB limit
+./mbox-splitter mailbox.mbox ./output
+
+# Use four workers, a 20 MB limit and names starting with archive_
+./mbox-splitter mailbox.mbox ./parallel --workers 4 --max-size 20000000 --prefix archive_
+
+# Disable progress and save the final summary
+./mbox-splitter mailbox.mbox ./batch --no-progress > summary.txt
 ```
+
+### Windows (PowerShell)
+
+```powershell
+# Quote paths containing spaces
+.\mbox-splitter.exe ".\Mail exports\mailbox.mbox" ".\Split mail"
+
+# Use four workers, a 20 MB limit and names starting with archive_
+.\mbox-splitter.exe .\mailbox.mbox .\parallel --workers 4 --max-size 20000000 --prefix archive_
+
+# Keep warnings and errors visible during a batch run
+.\mbox-splitter.exe .\mailbox.mbox .\batch --workers 8 --no-progress > summary.txt
+```
+
+### Progress display
+
+This snapshot shows the four-worker Linux example while the split is running.
+The scanner has detected over 3.4 million messages and 42 files are ready.
+
+```text
+mailbox.mbox                                                             1.9 GiB
+Scan                                                         832.0 MiB / 1.9 GiB
+[=================================---------------------------------------------]
+Publication                                                                41.0%
+[===============================-----------------------------------------------]
+Average throughput        Files published           Estimated remaining
+1.6 GiB/s                 42                        1 s
+3407872 messages detected                                              4 workers
+Running
+```
+
+Windows and redirected stderr use plain text instead of the live dashboard.
+
+### Options and output
 
 Use `--workers N` to set the total processing thread count (1–16). The default
 is sequential. With four workers, one thread scans the mailbox and three
@@ -53,6 +100,16 @@ in the sequence of file indices. Use a fresh directory to retry.
 Choose a trusted, private destination with no concurrent changes and support
 for hard links. Linux requires /proc/self/fd. An interruption may leave a
 hidden .partial file. Check free space for a full copy of the input.
+
+## Build from source
+
+To build from source, install [rustup](https://rustup.rs/) and run the
+following commands from the repository root. Rustup uses the pinned toolchain.
+
+```sh
+cargo build --locked --release
+target/release/mbox-splitter mailbox.mbox ./output --max-size 20000000 --prefix archive_
+```
 
 ## Testing and releases
 
