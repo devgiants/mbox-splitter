@@ -55,3 +55,13 @@ Le [pilote Rust](../examples/benchmark/linux.rs) exécute le CLI comme un proces
 Pour évaluer une piste d’optimisation, comparer sur le même support et à état de cache comparable la médiane et la dispersion du débit, les temps CPU utilisateur et système et le pic mémoire. Une faible occupation CPU peut traduire des attentes de stockage. Des copies simultanées pourraient alors se disputer la même bande passante. Le traçage ciblé des appels système et les mesures sur le stockage hôte permettront de tester cette hypothèse avant de choisir les étapes à exécuter en concurrence.
 
 La [campagne F003](benchmarks/F003.md) sépare l’effet du compteur logique, celui des accès indépendants et celui de la concurrence. Sur B04, deux threads suffisent à franchir le seuil approuvé dans la VM. L’écart entre huit et seize threads reste dans la dispersion observée.
+
+## Suivi de progression (F004)
+
+Le CLI lit la taille sur le descripteur déjà validé. Après validation du premier séparateur et préparation de la destination, il encadre l’exécution du pipeline par le suivi. Avec `--no-progress`, le pipeline reçoit directement une absence de compteurs.
+
+Le scanner transmet sa position logique et le nombre de messages délimités tous les 4 096 messages, avant soumission d’une sortie et en fin d’analyse. Après publication et nettoyage réussis, chaque copieur ajoute la longueur de sa plage et incrémente le nombre de fichiers. Le verrou protège uniquement la mise à jour ou la copie de quatre entiers. Aucun formatage ni accès au terminal ne se fait sous ce verrou.
+
+Le thread de restitution prend un instantané, calcule le débit et l’ETA sur une horloge monotone puis attend au maximum 500 ms sur un canal. Le retour du pipeline après jonction des copieurs déclenche la restitution finale et réveille le thread sans attendre la prochaine échéance. Le thread principal l’attend avant tout avertissement ou diagnostic. Le suivi peut s’interrompre seul si stderr devient indisponible.
+
+La largeur initiale du terminal Unix détermine le rendu. Le tableau utilise deux barres, s’empile en dessous de 73 colonnes et respecte `NO_COLOR`. Sans terminal utilisable (dont moins de 32 colonnes ou 14 lignes), la restitution est textuelle. Le nom de base affiché est limité à l’ASCII imprimable, les autres caractères sont remplacés par des points d’interrogation.

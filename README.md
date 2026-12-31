@@ -12,6 +12,13 @@ is sequential. With four workers, one thread scans the mailbox and three
 can copy and finalize separate files. Throughput depends on storage. Wait
 for a successful exit before reconstructing the archive.
 
+Progress goes to stderr by default. Use `--no-progress` to keep only warnings
+and errors there. On a supported terminal the dashboard updates in place.
+Redirected stderr receives plain text. Scan counts bytes consumed by the
+scanner. Publication counts only finished files, so it can advance in large
+steps. Average throughput and estimated time remaining use published bytes.
+The display thread is separate from the processing threads.
+
 By default the CLI writes up to 40,000,000 bytes per standard file starting at
 `temp_mbox_0.mbox`. Use a simple UTF-8 prefix without slashes, backslashes,
 colons or leading double hyphens. Reassemble files in numeric index order.

@@ -13,7 +13,7 @@ const DEFAULT: &str = "temp_mbox_";
 fn expect_split(messages: &[Vec<u8>], options: &[&str], prefix: &str, expected: &[Vec<u8>]) {
     let archive = messages.concat();
     let mailbox = Mailbox::new(&archive);
-    let output = mailbox.invoke(&mut mailbox.split(options));
+    let output = mailbox.invoke(mailbox.split(options).arg("--no-progress"));
     assert!(output.status.success());
     assert!(output.stderr.is_empty());
     let summary = String::from_utf8(output.stdout).unwrap();

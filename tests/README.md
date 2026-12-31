@@ -188,3 +188,15 @@ target/release/examples/benchmark "$session/P4" target/release/mbox-splitter 4 >
 
 Omettre le dernier argument pour mesurer les versions séquentielles S0 et
 S1 antérieures à l’option. Chaque appel exige une destination neuve.
+
+## Progression F004
+
+`cargo test --locked --test progress` vérifie le CLI, notamment avec un pseudo-terminal Linux, un nom de source hostile et un canal saturé. Le test unitaire AC-035/036 retient la première publication par canal et fixe la durée à deux secondes pour vérifier les valeurs intermédiaires.
+
+La [qualification F004](../docs/benchmarks/F004.md) décrit les deux binaires à préparer. Hors chronométrage, lancer sous Linux avec Python 3 et strace récent :
+
+```sh
+python3 tests/progress_trace.py target/F004/base target/F004/candidate
+```
+
+Le contrôle compare les threads et les appels système, retient la première synchronisation pendant trois périodes de restitution, puis injecte une erreur de lecture dans le scanner. Les traces portent uniquement sur les données synthétiques du test.

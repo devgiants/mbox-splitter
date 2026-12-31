@@ -10,7 +10,7 @@
 | F001 | Découpage séquentiel fiable | Aucune | [Livrée le 31 décembre 2026](features/F001.md) |
 | F002 | Gestion des emails surdimensionnés | F001 | [Livrée le 31 décembre 2026](features/F002.md) |
 | F003 | Traitement concurrent | F001, F002 | [Livrée le 31 décembre 2026](features/F003.md) |
-| F004 | Suivi de progression | F001 ; après F003 de préférence | Facultative |
+| F004 | Suivi de progression | F001, F002, F003 | [Livrée le 31 décembre 2026 avec dérogation sur AC-039](features/F004.md) |
 
 ## F001 — Découpage séquentiel fiable
 
@@ -54,7 +54,7 @@ Le CLI accepte `--workers` de 1 à 16 et reste séquentiel par défaut. La [qual
 
 **Jalon :** version cible concurrente, qualifiée sur l'intégrité, les ressources et les performances.
 
-## F004 — Suivi de progression (facultative)
+## F004 — Suivi de progression
 
 **Bénéfice :** rendre observable une opération potentiellement longue.
 
@@ -63,7 +63,7 @@ Périmètre :
 - Informations utiles sur le débit et les fichiers générés.
 - Estimation du temps restant si suffisamment fiable.
 
-Le bilan final simple est déjà inclus dans F001. F004 reste optionnelle et sa priorité pourra évoluer selon les retours d'usage.
+Le bilan final simple est déjà inclus dans F001. Le suivi de F004 est actif par défaut et peut être désactivé avec `--no-progress`.
 
 ## Pilotage incrémental
 

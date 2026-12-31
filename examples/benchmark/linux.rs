@@ -163,6 +163,56 @@ fn benchmark(
         "messages={messages} files={} bytes={bytes} oversized={oversized}",
         files.len()
     );
+    if let Some(base) = env::var_os("F004_BASE") {
+        let rounds = env::var("F004_ROUNDS")
+            .unwrap_or_else(|_| "3".into())
+            .parse::<usize>()?;
+        for workers in [1, 4, 8] {
+            if env::var("F004_CASES")
+                .is_ok_and(|list| !list.split(',').any(|v| v == format!("{id}-{workers}")))
+            {
+                continue;
+            }
+            let mut states = ["F003", "OFF", "ON"];
+            for pass in 0..rounds {
+                for state in states {
+                    let dir = format!("{id}-{workers}-{pass}-{state}");
+                    fs::create_dir(&dir)?;
+                    let (resident, pages) = prepare(source, bytes, false)?;
+                    let binary = if state == "F003" {
+                        Path::new(&base)
+                    } else {
+                        cli
+                    };
+                    let result = Command::new("python3")
+                        .args(["-c", include_str!("terminal.py"), state])
+                        .arg(binary)
+                        .args([
+                            source,
+                            &dir,
+                            "--max-size",
+                            &limit.to_string(),
+                            "--workers",
+                            &workers.to_string(),
+                        ])
+                        .output()?;
+                    let metrics = String::from_utf8(result.stderr)?;
+                    if !result.status.success()
+                        || String::from_utf8(result.stdout)? != format!("{summary}\n")
+                    {
+                        return Err(format!("{dir}: {metrics}").into());
+                    }
+                    verify(Path::new(source), Path::new(&dir), &files, limit)?;
+                    println!(
+                        "{id},{workers},{pass},{state},{resident},{pages},{},OK",
+                        metrics.trim()
+                    );
+                }
+                states.rotate_left(1);
+            }
+        }
+        return Ok(());
+    }
     for pass in 0..4 {
         let dir = format!("{id}-{pass}");
         fs::create_dir(&dir)?;

@@ -1,9 +1,10 @@
 mod copy;
 mod pipeline;
+mod progress;
 use std::{
     env,
     fs::{self, File, OpenOptions},
-    io::{self, BufRead, BufReader},
+    io::{self, BufRead, BufReader, Write},
     path::PathBuf,
     process::ExitCode,
 };
@@ -12,6 +13,7 @@ const HELP: &str = "mbox-splitter <source> <destination> [OPTIONS]
   --max-size N   Maximum bytes per standard file (default 40000000)
   --workers N    Total processing threads including scanner (1 to 16, default 1)
   --prefix NAME  Filename prefix (default temp_mbox_)
+  --no-progress  Disable progress on stderr
   --help         Show help
 Messages above the limit are saved individually as <prefix><index>_oversized.mbox.";
 
@@ -22,6 +24,7 @@ struct Options {
     limit: u64,
     prefix: String,
     workers: usize,
+    progress: bool,
 }
 
 fn options() -> Result<Option<Options>> {
@@ -29,9 +32,11 @@ fn options() -> Result<Option<Options>> {
     let mut paths = Vec::new();
     let mut limit = 40_000_000;
     let mut workers = 1;
+    let mut progress = true;
     let mut prefix = String::from("temp_mbox_");
     while let Some(arg) = args.next() {
         match arg.to_str() {
+            Some("--no-progress") => progress = false,
             Some("--help") => return Ok(None),
             Some("--max-size") => {
                 limit = args
@@ -72,6 +77,7 @@ fn options() -> Result<Option<Options>> {
         limit,
         prefix,
         workers,
+        progress,
     }))
 }
 
@@ -90,7 +96,8 @@ fn run() -> Result<()> {
     let source = open
         .open(&opts.source)
         .map_err(|e| format!("opening source: {e}"))?;
-    if !source.metadata()?.is_file() {
+    let metadata = source.metadata()?;
+    if !metadata.is_file() {
         return Err("expected regular source file".into());
     }
     #[cfg(unix)]
@@ -120,41 +127,57 @@ fn run() -> Result<()> {
         opts.destination = PathBuf::from(format!("/proc/self/fd/{}", dir.as_raw_fd()));
         dir
     };
-    pipeline::execute(
-        opts.workers,
-        |submit| {
-            if !empty {
-                loop {
-                    let more = next_message(&mut reader, &mut position)?;
-                    end = position - if more { 5 } else { 0 };
-                    messages += 1u64;
-                    if group < start && end - group > opts.limit {
-                        submit((files, group, start))?;
+    progress::track(&opts, metadata.len(), |stats| {
+        pipeline::execute(
+            opts.workers,
+            |submit| {
+                if !empty {
+                    loop {
+                        let more = next_message(&mut reader, &mut position)?;
+                        end = position - if more { 5 } else { 0 };
+                        messages += 1u64;
+                        let flush = group < start && end - group > opts.limit;
+                        let isolate = end - start > opts.limit;
+                        if let Some(stats) = stats {
+                            if !more || flush || isolate || messages % 4096 == 0 {
+                                stats.scan(position, messages);
+                            }
+                        }
+                        if flush {
+                            submit((files, group, start))?;
+                            files += 1;
+                            group = start;
+                        }
+                        if isolate {
+                            submit((files, start, end))?;
+                            files += 1;
+                            oversized += 1;
+                            group = end;
+                        }
+                        if !more {
+                            break;
+                        }
+                        start = end;
+                    }
+                    if group < end {
+                        submit((files, group, end))?;
                         files += 1;
-                        group = start;
                     }
-                    if end - start > opts.limit {
-                        submit((files, start, end))?;
-                        files += 1;
-                        oversized += 1;
-                        group = end;
-                    }
-                    if !more {
-                        break;
-                    }
-                    start = end;
                 }
-                if group < end {
-                    submit((files, group, end))?;
-                    files += 1;
+                Ok(())
+            },
+            |(index, start, end)| {
+                publish(&opts, &source, index, start, end)?;
+                if let Some(stats) = stats {
+                    stats.publish(end - start);
                 }
-            }
-            Ok(())
-        },
-        |(index, start, end)| publish(&opts, &source, index, start, end),
-    )?;
+                Ok(())
+            },
+        )
+    })?;
     if oversized > 0 {
-        eprintln!(
+        let _ = writeln!(
+            io::stderr(),
             "warning: isolated files exceed --max-size ({} bytes)",
             opts.limit
         );
@@ -227,7 +250,7 @@ fn main() -> ExitCode {
     match run() {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
-            eprintln!("mbox-splitter: {e}");
+            let _ = writeln!(io::stderr(), "mbox-splitter: {e}");
             ExitCode::FAILURE
         }
     }
@@ -248,6 +271,7 @@ mod tests {
             limit: 100,
             prefix: "part".into(),
             workers: 1,
+            progress: false,
         };
         let mut original = File::create_new(&opts.source)?;
         original.write_all(b"From original")?;
