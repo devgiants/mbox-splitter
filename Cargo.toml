@@ -4,5 +4,4 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
-async-trait = "0.1.88"
-tokio = { version = "1", features = ["full"] }
+libc = "0.2"

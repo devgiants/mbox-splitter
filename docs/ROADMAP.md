@@ -7,7 +7,7 @@
 
 | ID | Fonctionnalité | Dépendances | Statut |
 | --- | --- | --- | --- |
-| F001 | Découpage séquentiel fiable | Aucune | [Critères approuvés, développement autorisé](features/F001.md) |
+| F001 | Découpage séquentiel fiable | Aucune | [Livrée le 31 décembre 2026](features/F001.md) |
 | F002 | Gestion des emails surdimensionnés | F001 | Planifiée |
 | F003 | Traitement concurrent | F001, F002 | Planifiée |
 | F004 | Suivi de progression | F001 ; après F003 de préférence | Facultative |
