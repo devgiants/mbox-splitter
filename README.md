@@ -22,9 +22,13 @@ Choose a trusted, private destination with no concurrent changes and support
 for hard links. Linux requires /proc/self/fd. An interruption may leave a
 hidden .partial file. Check free space for a full copy of the input.
 
-Run `cargo test --locked` with Python 3 on Linux. For the separate Linux
-memory check, build in release mode then run `python3 tests/rss.py` with
-at least 2 GiB free in the temporary directory.
+Run the Rust acceptance scenarios with `cargo test --locked`. Select one
+criterion with `cargo test --test acceptance ac_003`. Unix-specific tests
+cover permissions, FIFOs and write failures.
+
+For the separate Linux memory qualification, allow more than 2 GiB free in
+the temporary directory and run
+`cargo test --release --test qualification -- --ignored --nocapture`.
 
 For manual checks, see the [fixture guide](tests/README.md) (in French).
 Seven small synthetic archives are included. Run

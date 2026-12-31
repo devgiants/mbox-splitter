@@ -1,4 +1,41 @@
-# F001 — Tests manuels
+# F001 — Tests d’acceptation, qualification et essais manuels
+
+## Tests d’acceptation en Rust
+
+Depuis la racine du dépôt, Cargo compile et lance le véritable CLI.
+Chaque test de [acceptance.rs](acceptance.rs) porte le numéro du
+[critère métier](../docs/features/F001.md) qu’il illustre. Les scénarios
+définissent les messages d’entrée, les options et les résultats attendus.
+Les regroupements sont explicites, sans recalcul du découpage attendu.
+Le pilote dans [common/cli.rs](common/cli.rs) vérifie aussi la conservation
+de la source et la confidentialité des diagnostics à chaque invocation.
+
+```sh
+cargo test --locked
+cargo test --test acceptance ac_003
+cargo test --test acceptance ac_011
+```
+
+Sous Linux, les 17 scénarios rapides incluent les vérifications Unix
+des permissions, liens, FIFO et erreurs d’écriture. Chaque scénario utilise
+un répertoire temporaire indépendant. Python n’est pas requis.
+
+## Qualification mémoire AC-012 sous Linux
+
+[qualification.rs](qualification.rs) est exclu de la suite rapide.
+Prévoir plus de 2 Gio libres dans le répertoire temporaire.
+
+```sh
+cargo test --release --test qualification -- --ignored --nocapture
+```
+
+Le test génère successivement huit messages de 128 Mio sur une ligne chacun
+puis quatre millions de messages de 64 octets. Il contrôle les tailles, le
+nombre de fichiers et la reconstruction octet par octet. Le pic RSS du CLI
+mesuré par `wait4` doit rester inférieur ou égal à 65 536 Kio pour chaque
+charge. Les volumes du générateur manuel ci-dessous sont indépendants.
+
+## Fixtures manuelles
 
 Ces fichiers synthétiques ciblent la convention F001 (séparateur `From ` en
 début de ligne). Les tailles incluent tous les octets du message, séparateur
