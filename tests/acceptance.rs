@@ -1,4 +1,4 @@
-//! F001/F002: exercise only the public CLI and its filesystem effects.
+//! F001–F003: exercise only the public CLI and its filesystem effects.
 #[path = "common/cli.rs"]
 mod cli;
 mod common;
@@ -117,9 +117,23 @@ fn ac_009_help_explains_arguments_and_defaults() {
 }
 
 fn mixed(messages: &[Vec<u8>], groups: &[(usize, bool)], custom: bool) {
+    for workers in [None, Some("1"), Some("2"), Some("4"), Some("8"), Some("16")] {
+        mixed_with_workers(messages, groups, custom, workers);
+    }
+}
+
+fn mixed_with_workers(
+    messages: &[Vec<u8>],
+    groups: &[(usize, bool)],
+    custom: bool,
+    workers: Option<&str>,
+) {
     let source = messages.concat();
     let m = Mailbox::new(&source);
     let mut cmd = m.split(&["--max-size", "40"]);
+    if let Some(n) = workers {
+        cmd.args(["--workers", n]);
+    }
     let prefix = if custom {
         cmd.args(["--prefix", "box"]);
         "box"
@@ -325,4 +339,185 @@ fn ac_021_oversized_name_cannot_replace_link_or_source() {
     fs::rename(&m.source, &target).unwrap();
     m.source = target;
     m.fails(&mut m.split(&["--max-size", "1"]));
+}
+
+#[test]
+fn ac_024_partial_prefixes_and_separator_across_buffer_boundary() {
+    let mut first = message(8190);
+    first[10..25].copy_from_slice(b"\nF\nFr\nFro\nFrom\n");
+    let last = b"From last\nFrom".to_vec();
+    expect_split(
+        &[first.clone(), last.clone()],
+        &["--max-size", "8190"],
+        DEFAULT,
+        &[first, last],
+    );
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "requires strace"]
+fn ac_024_position_queries_are_not_per_message() {
+    let mailbox = Mailbox::new(&message(256).repeat(10_000));
+    let trace = mailbox.source.with_file_name("trace");
+    let mut cmd = std::process::Command::new("strace");
+    cmd.args(["-e", "trace=lseek", "-o"])
+        .arg(&trace)
+        .arg(env!("CARGO_BIN_EXE_mbox-splitter"))
+        .arg(&mailbox.source)
+        .arg(&mailbox.destination);
+    let summary = mailbox.succeeds(&mut cmd);
+    assert!(summary.contains("messages=10000 files=1 "));
+    let queries = fs::read_to_string(trace)
+        .unwrap()
+        .matches("SEEK_CUR")
+        .count();
+    assert!(queries < 10, "{queries} position queries for one output");
+}
+
+#[test]
+fn ac_023_worker_range_and_help() {
+    let m = Mailbox::new(PRIVATE);
+    let help = m.succeeds(m.raw().arg("--help"));
+    assert!(help.contains("--workers") && help.contains("16"));
+    m.fails(&mut m.split(&["--workers"]));
+    for n in ["0", "-1", "17", "x", "18446744073709551616"] {
+        m.fails(&mut m.split(&["--workers", n]));
+    }
+    assert!(!m.destination.exists());
+    for n in 1..=16 {
+        let m = Mailbox::new(&[]);
+        assert_eq!(
+            m.succeeds(&mut m.split(&["--workers", &n.to_string()]))
+                .trim(),
+            "messages=0 files=0 bytes=0 oversized=0"
+        );
+        m.files(DEFAULT, &[]);
+    }
+}
+
+#[test]
+fn ac_026_workers_preserve_binary_boundaries_and_order() {
+    for n in ["1", "2", "4", "8", "16"] {
+        let mut first = message(8190);
+        first[10..25].copy_from_slice(b"\nF\nFr\nFro\nFrom\n");
+        let archive = [
+            first,
+            message(6),
+            b"From last\r\n>From escaped\n\xff\0 From inline\nprivate-token".to_vec(),
+        ];
+        expect_split(
+            &archive,
+            &["--workers", n, "--max-size", "8190"],
+            DEFAULT,
+            &[archive[0].clone(), archive[1..].concat()],
+        );
+        let distinct: Vec<_> = (0..64)
+            .map(|i| {
+                let mut item = message(32);
+                item[6] = b'A' + i;
+                item
+            })
+            .collect();
+        expect_split(
+            &distinct,
+            &["--workers", n, "--max-size", "32"],
+            DEFAULT,
+            &distinct,
+        );
+    }
+}
+
+#[test]
+fn ac_027_concurrent_collisions_keep_complete_outputs() {
+    for (size, suffix) in [(32, ""), (64, "_oversized")] {
+        let mut item = message(size);
+        item[..PRIVATE.len()].copy_from_slice(PRIVATE);
+        let m = Mailbox::new(&item.repeat(100));
+        fs::create_dir(&m.destination).unwrap();
+        let path = m.destination.join(format!("temp_mbox_20{suffix}.mbox"));
+        fs::write(&path, b"old").unwrap();
+        let error = m.fails(&mut m.split(&["--workers", "4", "--max-size", "32"]));
+        assert!(!error.contains("unknown option"));
+        assert_eq!(fs::read(&path).unwrap(), b"old");
+        let mut count = 0;
+        for entry in fs::read_dir(&m.destination).unwrap() {
+            let entry = entry.unwrap();
+            if entry.path() != path {
+                assert!(entry
+                    .file_name()
+                    .to_str()
+                    .unwrap()
+                    .ends_with(&format!("{suffix}.mbox")));
+                assert_eq!(fs::read(entry.path()).unwrap(), item);
+                count += 1;
+            }
+        }
+        assert!(count > 0);
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn ac_027_concurrent_write_failures_do_not_publish_short_files() {
+    for size in [32, 64] {
+        let m = Mailbox::new(&message(size).repeat(100));
+        let mut cmd = m.split(&["--workers", "4", "--max-size", "32"]);
+        cli::restrict_file_size(&mut cmd, 16);
+        assert!(m.fails(&mut cmd).contains("File too large"));
+        m.files(DEFAULT, &[]);
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "requires strace"]
+fn ac_031_copy_does_not_seek_on_scanner_descriptor() {
+    for workers in [None, Some("4")] {
+        let m = Mailbox::new(&message(250).repeat(100));
+        let trace = m.source.with_file_name("io");
+        let mut cmd = std::process::Command::new("strace");
+        cmd.args(["-f", "-yy", "-e", "trace=read,lseek", "-o"])
+            .arg(&trace)
+            .arg(env!("CARGO_BIN_EXE_mbox-splitter"))
+            .arg(&m.source)
+            .arg(&m.destination)
+            .args(["--max-size", "2500"]);
+        if let Some(n) = workers {
+            cmd.args(["--workers", n]);
+        }
+        m.succeeds(&mut cmd);
+        m.files(DEFAULT, &vec![message(250).repeat(10); 10]);
+        let log = fs::read_to_string(trace).unwrap();
+        let fd = log
+            .lines()
+            .filter_map(|line| line.split_once("read("))
+            .find(|(_, args)| args.contains(m.source.to_str().unwrap()))
+            .unwrap()
+            .1
+            .split(',')
+            .next()
+            .unwrap();
+        assert!(
+            !log.contains(&format!("lseek({fd},")),
+            "copy moved scanner {fd}"
+        );
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn ac_027_existing_links_do_not_redirect_concurrent_publications() {
+    for size in [32, 64] {
+        let m = Mailbox::new(&message(size).repeat(100));
+        fs::create_dir(&m.destination).unwrap();
+        let suffix = if size == 32 { "" } else { "_oversized" };
+        let link = m.destination.join(format!("temp_mbox_7{suffix}.mbox"));
+        let target = m.source.with_file_name("absent");
+        std::os::unix::fs::symlink(&target, &link).unwrap();
+        let error = m.fails(&mut m.split(&["--workers", "4", "--max-size", "32"]));
+        assert!(error.contains("File exists"));
+        assert_eq!(fs::read_link(link).unwrap(), target);
+        assert!(!target.exists());
+    }
 }

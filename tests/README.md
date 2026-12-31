@@ -1,10 +1,10 @@
-# F001 et F002 — Tests d’acceptation, qualification et essais manuels
+# F001 à F003 — Tests d’acceptation, qualification et essais manuels
 
 ## Tests d’acceptation en Rust
 
 Depuis la racine du dépôt, Cargo compile et lance le véritable CLI.
 Chaque test de [acceptance.rs](acceptance.rs) porte le numéro du
-critère métier de [F001](../docs/features/F001.md) ou [F002](../docs/features/F002.md) qu’il illustre. Les scénarios
+critère métier de [F001](../docs/features/F001.md), [F002](../docs/features/F002.md) ou [F003](../docs/features/F003.md) qu’il illustre. Les scénarios
 définissent les messages d’entrée, les options et les résultats attendus.
 Les regroupements sont explicites, sans recalcul du découpage attendu.
 Le pilote dans [common/cli.rs](common/cli.rs) vérifie aussi la conservation
@@ -16,7 +16,7 @@ cargo test --test acceptance ac_003
 cargo test --test acceptance ac_011
 ```
 
-Sous Linux, les 20 scénarios rapides incluent les vérifications Unix
+Sous Linux, les 26 scénarios d’acceptation rapides incluent les vérifications Unix
 des permissions, liens, FIFO et erreurs d’écriture. Chaque scénario utilise
 un répertoire temporaire indépendant. Python n’est pas requis.
 
@@ -162,3 +162,29 @@ Le [protocole et les commandes](../docs/benchmarks/F002.md#3-commandes-exécuté
 décrivent les quatre scénarios et les contrôles du pilote Rust sous Linux.
 Prévoir plus de 20 Gio libres et GNU time. Les tests rapides du pilote
 se lancent avec `cargo test --locked --example benchmark`.
+
+## Qualification F003
+
+Les tests du binaire contrôlent notamment le chevauchement avec des copies
+retenues par des canaux et l’arrêt en cas de file pleine. Deux scénarios
+Linux supplémentaires utilisent strace pour observer les consultations de
+position et les repositionnements du descripteur de balayage.
+
+```sh
+cargo test --locked
+cargo test --locked --test acceptance -- --include-ignored
+cargo test --locked --example benchmark
+```
+
+Le pilote accepte un chemin de CLI puis, facultativement, le nombre de
+workers. Avec les binaires compilés en release et le répertoire Cargo par
+défaut, la commande suivante lance les quatre charges à quatre workers.
+
+```sh
+cargo build --locked --release --bins --examples
+session=$(mktemp -d target/bench.XXXXXXXX)
+target/release/examples/benchmark "$session/P4" target/release/mbox-splitter 4 > "$session/log"
+```
+
+Omettre le dernier argument pour mesurer les versions séquentielles S0 et
+S1 antérieures à l’option. Chaque appel exige une destination neuve.

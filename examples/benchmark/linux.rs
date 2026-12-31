@@ -150,6 +150,7 @@ fn verify(source: &Path, dir: &Path, files: &[u64], limit: u64) -> Result<()> {
 
 fn benchmark(
     cli: &Path,
+    workers: Option<&std::ffi::OsString>,
     id: &str,
     source: &str,
     limit: u64,
@@ -172,6 +173,11 @@ fn benchmark(
             .args(["-v", "-o", &format!("{dir}.time")])
             .arg(cli)
             .args([source, &dir, "--max-size", &limit.to_string()])
+            .args(
+                workers
+                    .into_iter()
+                    .flat_map(|n| [std::ffi::OsStr::new("--workers"), n.as_os_str()]),
+            )
             .output()?;
         let stdout = String::from_utf8(result.stdout)?;
         println!(
@@ -190,9 +196,11 @@ fn benchmark(
 
 pub fn run() -> Result<()> {
     let args: Vec<_> = env::args_os().skip(1).collect();
-    let [directory] = args.as_slice() else {
-        return Err("usage: benchmark NEW_DIRECTORY".into());
-    };
+    if !(1..=3).contains(&args.len()) {
+        return Err("usage: benchmark NEW_DIRECTORY [CLI [WORKERS]]".into());
+    }
+    let directory = &args[0];
+    let workers = args.get(2);
     let exe = env::current_exe()?;
     let examples = exe.parent().ok_or("missing examples directory")?;
     let generator = examples.join("generate_fixtures");
@@ -200,6 +208,10 @@ pub fn run() -> Result<()> {
         .parent()
         .ok_or("missing profile directory")?
         .join("mbox-splitter");
+    let cli = match args.get(1) {
+        Some(path) => fs::canonicalize(path)?,
+        None => cli,
+    };
     if !generator.is_file() || !cli.is_file() {
         return Err("run cargo build --locked --release --bins --examples first".into());
     }
@@ -207,11 +219,19 @@ pub fn run() -> Result<()> {
     env::set_current_dir(directory)?;
     generate(&generator, &["--directory", ".", "--large", "--many"])?;
     for (id, limit) in [("B01", 256 * MIB), ("B02", 64 * MIB)] {
-        benchmark(&cli, id, "large.mbox", limit, [128 * MIB; 8].into_iter())?;
+        benchmark(
+            &cli,
+            workers,
+            id,
+            "large.mbox",
+            limit,
+            [128 * MIB; 8].into_iter(),
+        )?;
     }
     fs::remove_file("large.mbox")?;
     benchmark(
         &cli,
+        workers,
         "B03",
         "many.mbox",
         40_000_000,
@@ -224,6 +244,7 @@ pub fn run() -> Result<()> {
         .flat_map(|(count, size)| std::iter::repeat_n(size, count));
     benchmark(
         &cli,
+        workers,
         "B04",
         "mix.mbox",
         40_000_000,

@@ -9,7 +9,7 @@
 | --- | --- | --- | --- |
 | F001 | Découpage séquentiel fiable | Aucune | [Livrée le 31 décembre 2026](features/F001.md) |
 | F002 | Gestion des emails surdimensionnés | F001 | [Livrée le 31 décembre 2026](features/F002.md) |
-| F003 | Traitement concurrent | F001, F002 | Planifiée |
+| F003 | Traitement concurrent | F001, F002 | [Livrée le 31 décembre 2026](features/F003.md) |
 | F004 | Suivi de progression | F001 ; après F003 de préférence | Facultative |
 
 ## F001 — Découpage séquentiel fiable
@@ -50,7 +50,7 @@ Périmètre :
 - Maîtrise des ressources et propagation correcte des erreurs.
 - Comparaison mesurée des performances et de la consommation mémoire avec la référence.
 
-Les mesures orientent le choix du modèle de concurrence. Aucun runtime, framework, nombre de threads par défaut ou facteur d'accélération n'est imposé. La qualification devra établir un bénéfice sur une charge cible représentative ; si le stockage limite le gain, réexaminer l'approche avant livraison.
+Le CLI accepte `--workers` de 1 à 16 et reste séquentiel par défaut. La [qualification F003](benchmarks/F003.md) confirme le gain de débit attendu sur B04 dès deux threads dans la VM Linux virtiofs. Le gain dépend de la charge et du stockage.
 
 **Jalon :** version cible concurrente, qualifiée sur l'intégrité, les ressources et les performances.
 

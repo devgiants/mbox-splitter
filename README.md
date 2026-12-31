@@ -7,6 +7,11 @@ cargo build --release
 target/release/mbox-splitter mailbox.mbox ./output --max-size 20000000 --prefix archive_
 ```
 
+Use `--workers N` to set the total processing thread count (1–16). The default
+is sequential. With four workers, one thread scans the mailbox and three
+can copy and finalize separate files. Throughput depends on storage. Wait
+for a successful exit before reconstructing the archive.
+
 By default the CLI writes up to 40,000,000 bytes per standard file starting at
 `temp_mbox_0.mbox`. Use a simple UTF-8 prefix without slashes, backslashes,
 colons or leading double hyphens. Reassemble files in numeric index order.
@@ -21,7 +26,8 @@ Success returns 0 and reports messages, files, bytes and oversized messages
 (`oversized`) on stdout. A warning on stderr flags files above the limit.
 
 A name collision or an I/O failure stops processing with a nonzero
-exit status. Already published files remain. Use a fresh directory to retry.
+exit status. Already published files remain. Concurrent runs can leave gaps
+in the sequence of file indices. Use a fresh directory to retry.
 
 Choose a trusted, private destination with no concurrent changes and support
 for hard links. Linux requires /proc/self/fd. An interruption may leave a
