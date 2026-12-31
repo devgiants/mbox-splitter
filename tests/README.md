@@ -155,3 +155,10 @@ reconstruction dans l'ordre numérique.
 Ces fixtures servent à la validation manuelle de F001 et F002. Elles ne constituent
 pas une preuve de compatibilité Google Takeout ni un remplacement de la
 qualification ATDD/TDD.
+
+## Benchmark séquentiel F002
+
+Le [protocole et les commandes](../docs/benchmarks/F002.md#3-commandes-exécutées)
+décrivent les quatre scénarios et les contrôles du pilote Rust sous Linux.
+Prévoir plus de 20 Gio libres et GNU time. Les tests rapides du pilote
+se lancent avec `cargo test --locked --example benchmark`.
