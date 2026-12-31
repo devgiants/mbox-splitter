@@ -35,7 +35,7 @@ impl Mailbox {
         cmd
     }
 
-    fn invoke(&self, cmd: &mut Command) -> Output {
+    pub fn invoke(&self, cmd: &mut Command) -> Output {
         let before = fs::read(&self.source).unwrap();
         let mut child = cmd
             .stdout(Stdio::piped())

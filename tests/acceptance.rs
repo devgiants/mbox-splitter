@@ -1,4 +1,4 @@
-//! F001: exercise only the public CLI and its filesystem effects.
+//! F001/F002: exercise only the public CLI and its filesystem effects.
 #[path = "common/cli.rs"]
 mod cli;
 mod common;
@@ -13,12 +13,15 @@ const DEFAULT: &str = "temp_mbox_";
 fn expect_split(messages: &[Vec<u8>], options: &[&str], prefix: &str, expected: &[Vec<u8>]) {
     let archive = messages.concat();
     let mailbox = Mailbox::new(&archive);
-    let summary = mailbox.succeeds(&mut mailbox.split(options));
+    let output = mailbox.invoke(&mut mailbox.split(options));
+    assert!(output.status.success());
+    assert!(output.stderr.is_empty());
+    let summary = String::from_utf8(output.stdout).unwrap();
     mailbox.files(prefix, expected);
     assert_eq!(
         summary.trim(),
         format!(
-            "messages={} files={} bytes={}",
+            "messages={} files={} bytes={} oversized=0",
             messages.len(),
             expected.len(),
             archive.len()
@@ -113,24 +116,105 @@ fn ac_009_help_explains_arguments_and_defaults() {
     }
 }
 
+fn mixed(messages: &[Vec<u8>], groups: &[(usize, bool)], custom: bool) {
+    let source = messages.concat();
+    let m = Mailbox::new(&source);
+    let mut cmd = m.split(&["--max-size", "40"]);
+    let prefix = if custom {
+        cmd.args(["--prefix", "box"]);
+        "box"
+    } else {
+        DEFAULT
+    };
+    #[cfg(unix)]
+    cli::permissive_umask(&mut cmd);
+    let result = m.invoke(&mut cmd);
+    assert!(result.status.success(), "{result:?}");
+    assert_eq!(fs::read_dir(&m.destination).unwrap().count(), groups.len());
+    let mut start = 0;
+    for (index, &(count, large)) in groups.iter().enumerate() {
+        let suffix = if large { "_oversized" } else { "" };
+        let path = m.destination.join(format!("{prefix}{index}{suffix}.mbox"));
+        let bytes = fs::read(&path).unwrap();
+        assert_eq!(bytes, messages[start..start + count].concat());
+        assert_eq!(bytes.len() > 40, large);
+        if large {
+            assert_eq!(count, 1);
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(path.metadata().unwrap().permissions().mode() & 0o077, 0);
+        }
+        start += count;
+    }
+    assert_eq!(start, messages.len());
+    let oversized = groups.iter().filter(|g| g.1).count();
+    assert_eq!(
+        String::from_utf8(result.stdout).unwrap().trim(),
+        format!(
+            "messages={} files={} bytes={} oversized={oversized}",
+            messages.len(),
+            groups.len(),
+            source.len()
+        )
+    );
+    let warning = String::from_utf8(result.stderr).unwrap();
+    assert!(
+        warning.contains("warning") && warning.contains("exceed") && warning.contains("--max-size")
+    );
+}
+
 #[test]
-fn ac_010_report_the_oversized_message_without_publishing_fragments() {
-    for count in [0, 1, 3] {
-        let m = Mailbox::new(&[message(20).repeat(count), message(21)].concat());
-        let error = m.fails(&mut m.split(&["--max-size", "20"]));
-        assert!(error.contains(&format!("message {}", count + 1)) && error.contains("exceeds"));
-        if m.destination.exists() {
-            let files = fs::read_dir(&m.destination).unwrap().count();
-            assert!(files <= count);
-            m.files(DEFAULT, &vec![message(20); files]);
+fn ac_013_to_018_and_020_global_order_and_summary() {
+    let single = (1, false);
+    let pair = (2, false);
+    let large = (1, true);
+    for (sizes, groups) in [
+        (vec![15, 20, 60, 10, 25], vec![pair, large, pair]),
+        (vec![60, 15, 20], vec![large, pair]),
+        (vec![15, 20, 60], vec![pair, large]),
+        (vec![60, 70, 80], vec![large; 3]),
+        (vec![40, 41, 40], vec![single, large, single]),
+        (vec![10, 60, 15], vec![single, large, single]),
+    ] {
+        let messages = sizes.into_iter().map(message).collect::<Vec<_>>();
+        for custom in [false, true] {
+            mixed(&messages, &groups, custom);
         }
     }
 }
 
 #[test]
-fn ac_010_oversized_last_message_preserves_finalized_output() {
-    let m = Mailbox::new(&[message(10), message(10), message(11)].concat());
+fn ac_010_019_last_oversized_message_preserves_binary_data() {
+    for count in [0, 1, 2, 3] {
+        let mut messages = vec![message(40); count];
+        messages.push(b"From last\r\n>From escaped\n\xff\0 From inline\nprivate-token".to_vec());
+        let mut groups = vec![(1, false); count];
+        groups.push((1, true));
+        mixed(&messages, &groups, false);
+    }
+}
+
+#[test]
+fn ac_021_oversized_collision_preserves_prior_file() {
+    let m = Mailbox::new(&[message(10), PRIVATE.to_vec()].concat());
+    fs::create_dir(&m.destination).unwrap();
+    let path = m.destination.join("temp_mbox_1_oversized.mbox");
+    fs::write(&path, b"old").unwrap();
     m.fails(&mut m.split(&["--max-size", "10"]));
+    assert_eq!(fs::read(path).unwrap(), b"old");
+    fs::remove_file(m.destination.join("temp_mbox_1_oversized.mbox")).unwrap();
+    m.files(DEFAULT, &[message(10)]);
+}
+
+#[cfg(unix)]
+#[test]
+fn ac_021_oversized_write_failure() {
+    let m = Mailbox::new(&[message(10), PRIVATE.to_vec()].concat());
+    let mut cmd = m.split(&["--max-size", "10"]);
+    cli::restrict_file_size(&mut cmd, 12);
+    assert!(m.fails(&mut cmd).contains("File too large"));
     m.files(DEFAULT, &[message(10)]);
 }
 
@@ -222,4 +306,23 @@ fn ac_011_reject_fifo_without_waiting_for_a_writer() {
     let m = Mailbox::new(PRIVATE);
     cli::create_fifo(&m);
     m.fails(m.raw().args(["fifo", "out"]));
+}
+
+#[cfg(unix)]
+#[test]
+fn ac_021_oversized_name_cannot_replace_link_or_source() {
+    let mut m = Mailbox::new(PRIVATE);
+    fs::create_dir(&m.destination).unwrap();
+    let target = m.destination.join("temp_mbox_0_oversized.mbox");
+    let missing = m.source.with_file_name("missing");
+    for other in [&m.source, &missing] {
+        std::os::unix::fs::symlink(other, &target).unwrap();
+        m.fails(&mut m.split(&["--max-size", "1"]));
+        assert_eq!(fs::read_link(&target).unwrap(), *other);
+        fs::remove_file(&target).unwrap();
+    }
+    assert!(!missing.exists());
+    fs::rename(&m.source, &target).unwrap();
+    m.source = target;
+    m.fails(&mut m.split(&["--max-size", "1"]));
 }

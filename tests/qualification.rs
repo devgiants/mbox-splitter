@@ -1,4 +1,4 @@
-//! Run separately with cargo test --release --test qualification -- --ignored --nocapture
+//! Run separately with cargo test --release --test qualification -- --ignored --nocapture --test-threads=1
 #![cfg(target_os = "linux")]
 mod common;
 use common::Workspace;
@@ -13,9 +13,6 @@ const MIB: u64 = 1024 * 1024;
 #[test]
 #[ignore = "AC-012 requires a release build and over 2 GiB of temporary storage"]
 fn ac_012_large_lines_and_millions_of_messages_stay_within_64_mib() {
-    if cfg!(debug_assertions) {
-        panic!("use cargo test --release");
-    }
     qualify(8, 128 * MIB, Some(256 * MIB), &[256 * MIB; 4]);
     qualify(
         4_000_000,
@@ -27,7 +24,16 @@ fn ac_012_large_lines_and_millions_of_messages_stay_within_64_mib() {
     );
 }
 
+#[test]
+#[ignore = "AC-022 requires a release build and over 2 GiB of temporary storage"]
+fn ac_022_isolate_large_messages() {
+    qualify(8, 128 * MIB, Some(64 * MIB), &[128 * MIB; 8]);
+}
+
 fn qualify(count: u64, size: u64, limit: Option<u64>, expected: &[u64]) {
+    if cfg!(debug_assertions) {
+        panic!("use cargo test --release");
+    }
     let dir = Workspace::new();
     let source = dir.0.join("source");
     let out = dir.0.join("out");
@@ -47,9 +53,15 @@ fn qualify(count: u64, size: u64, limit: Option<u64>, expected: &[u64]) {
     let mut a = vec![0; MIB as usize];
     let mut b = vec![0; MIB as usize];
     for (i, &bytes) in expected.iter().enumerate() {
-        let mut part = File::open(out.join(format!("temp_mbox_{i}.mbox"))).unwrap();
+        let suffix = if bytes > limit.unwrap_or(40_000_000) {
+            assert_eq!(bytes, size);
+            "_oversized"
+        } else {
+            ""
+        };
+        let mut part = File::open(out.join(format!("temp_mbox_{i}{suffix}.mbox"))).unwrap();
         assert_eq!(part.metadata().unwrap().len(), bytes);
-        assert!(bytes <= limit.unwrap_or(40_000_000));
+
         loop {
             let n = part.read(&mut a).unwrap();
             if n == 0 {

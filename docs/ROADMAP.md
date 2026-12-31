@@ -8,7 +8,7 @@
 | ID | Fonctionnalité | Dépendances | Statut |
 | --- | --- | --- | --- |
 | F001 | Découpage séquentiel fiable | Aucune | [Livrée le 31 décembre 2026](features/F001.md) |
-| F002 | Gestion des emails surdimensionnés | F001 | Planifiée |
+| F002 | Gestion des emails surdimensionnés | F001 | [Livrée le 31 décembre 2026](features/F002.md) |
 | F003 | Traitement concurrent | F001, F002 | Planifiée |
 | F004 | Suivi de progression | F001 ; après F003 de préférence | Facultative |
 
@@ -23,7 +23,7 @@ Périmètre :
 - Traitement séquentiel à mémoire bornée, adapté aux gros volumes dès ce premier incrément.
 - Signalement des erreurs, protection de la source et des fichiers existants, bilan simple du traitement.
 
-Limites : les messages dépassant individuellement la taille maximale provoquent une erreur explicite ; leur isolation automatique relève de F002. La concurrence et la progression détaillée sont exclues.
+Dans F001, les messages dépassant individuellement la taille maximale provoquaient une erreur explicite. Depuis F002, le CLI les isole automatiquement. La concurrence et la progression détaillée sont exclues.
 
 **Jalon :** premier CLI utilisable sur les archives supportées dont chaque message respecte la limite.
 

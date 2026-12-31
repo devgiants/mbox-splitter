@@ -7,9 +7,10 @@ use std::{
 };
 
 const HELP: &str = "mbox-splitter <source> <destination> [OPTIONS]
-  --max-size N   Maximum bytes per file (default 40000000)
+  --max-size N   Maximum bytes per standard file (default 40000000)
   --prefix NAME  Filename prefix (default temp_mbox_)
-  --help         Show help";
+  --help         Show help
+Messages above the limit are saved individually as <prefix><index>_oversized.mbox.";
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 struct Options {
@@ -81,6 +82,7 @@ fn run() -> Result<()> {
     }
     let mut reader = BufReader::new(source);
     let mut messages = 0;
+    let mut oversized = 0u64;
     let mut files = 0;
     let mut group = 0;
     let mut start = 0;
@@ -106,23 +108,34 @@ fn run() -> Result<()> {
             let more = next_message(&mut reader)?;
             end = reader.stream_position()? - if more { 5 } else { 0 };
             messages += 1u64;
-            if end - start > opts.limit {
-                return Err(format!("message {messages} exceeds --max-size").into());
-            }
-            if end - group > opts.limit {
+            if group < start && end - group > opts.limit {
                 publish(&opts, &mut reader, files, group, start)?;
                 files += 1;
                 group = start;
+            }
+            if end - start > opts.limit {
+                publish(&opts, &mut reader, files, start, end)?;
+                files += 1;
+                oversized += 1;
+                group = end;
             }
             if !more {
                 break;
             }
             start = end;
         }
-        publish(&opts, &mut reader, files, group, end)?;
-        files += 1;
+        if group < end {
+            publish(&opts, &mut reader, files, group, end)?;
+            files += 1;
+        }
     }
-    println!("messages={messages} files={files} bytes={end}");
+    if oversized > 0 {
+        eprintln!(
+            "warning: isolated files exceed --max-size ({} bytes)",
+            opts.limit
+        );
+    }
+    println!("messages={messages} files={files} bytes={end} oversized={oversized}");
     Ok(())
 }
 
@@ -153,9 +166,14 @@ fn publish(
     start: u64,
     end: u64,
 ) -> Result<()> {
+    let suffix = if end - start > opts.limit {
+        "_oversized"
+    } else {
+        ""
+    };
     let path = opts
         .destination
-        .join(format!("{}{index}.mbox", opts.prefix));
+        .join(format!("{}{index}{suffix}.mbox", opts.prefix));
     let staging = opts
         .destination
         .join(format!(".mbox-{}-{index}.partial", std::process::id()));
