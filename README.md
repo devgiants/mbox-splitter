@@ -25,3 +25,8 @@ hidden .partial file. Check free space for a full copy of the input.
 Run `cargo test --locked` with Python 3 on Linux. For the separate Linux
 memory check, build in release mode then run `python3 tests/rss.py` with
 at least 2 GiB free in the temporary directory.
+
+For manual checks, see the [fixture guide](tests/README.md) (in French).
+Seven small synthetic archives are included. Run
+`cargo run --release --example generate_fixtures -- --help` for custom
+sizes and large local datasets.
